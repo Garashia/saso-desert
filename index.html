@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover, user-scalable=no">
+<title>砂葬 — SAND BURIAL</title>
+<meta name="theme-color" content="#04090f">
+<meta name="description" content="砂の上に、足音がひとつ多い。月夜の砂漠を懐中電灯で歩く、短編一人称ホラーゲーム。スマホ・PC対応。">
+<link rel="icon" href="./emblem.svg">
+<link rel="preload" as="image" href="./night.webp">
+<link rel="stylesheet" href="/src/style.css">
+</head>
+<body>
+<svg aria-hidden="true" class="symbols" xmlns="http://www.w3.org/2000/svg">
+<symbol id="i-volume" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3zM16 8a6 6 0 0 1 0 8M19 5a10 10 0 0 1 0 14"/></symbol>
+<symbol id="i-mute" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3zM16 9l6 6m0-6-6 6"/></symbol>
+<symbol id="i-expand" viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/></symbol>
+<symbol id="i-shrink" viewBox="0 0 24 24"><path d="M9 3v6H3m12-6v6h6M3 15h6v6m6 0v-6h6"/></symbol>
+<symbol id="i-headphones" viewBox="0 0 24 24"><path d="M3 15v-3a9 9 0 1 1 18 0v3M3 13h4v8H5q-2 0-2-2zm18 0h-4v8h2q2 0 2-2z"/></symbol>
+<symbol id="i-guide" viewBox="0 0 24 24"><path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14"/></symbol>
+<symbol id="i-lamp" viewBox="0 0 24 24"><path d="M9 6a3 3 0 1 1 6 0M7 7h10l-1 2H8zm1 2-2 9h12l-2-9M7 18l-1 3h12l-1-3M12 12l-1 3h2z"/></symbol>
+<symbol id="i-light" viewBox="0 0 24 24"><path d="M6 3h12v4l-3 4v10H9V11L6 7zm0 4h12m-6 6v2"/></symbol>
+<symbol id="i-pause" viewBox="0 0 24 24"><path stroke-width="3" d="M8 5v14m8-14v14"/></symbol>
+<symbol id="i-close" viewBox="0 0 24 24"><path d="m5 5 14 14M5 19 19 5"/></symbol>
+<filter id="edge" color-interpolation-filters="sRGB" x="-15%" y="-25%" width="130%" height="150%"><feTurbulence type="fractalNoise" baseFrequency=".053 .34" numOctaves="4" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="12" xChannelSelector="R" yChannelSelector="G"/></filter>
+<filter id="dry"><feTurbulence type="fractalNoise" baseFrequency=".38" numOctaves="3" result="n"/><feColorMatrix in="n" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  6 0 0 0 -1.43" result="a"/><feComposite in="SourceGraphic" in2="a" operator="in" result="b"/><feDisplacementMap in="b" in2="n" scale="3.8" xChannelSelector="R" yChannelSelector="G"/></filter>
+</svg>
+<canvas id="world"></canvas>
+<div id="film"></div><div id="blink"></div>
+<main id="title">
+  <div class="art"></div><canvas id="sparks"></canvas>
+  <div class="menu">
+    <div class="logo">
+      <h1>砂葬</h1>
+      <div class="latin">SAND BURIAL</div>
+    </div>
+    <p class="line">砂の上に、足音がひとつ多い。</p>
+    <button id="begin" class="brush"><span>探索を始める</span></button>
+    <button id="help" class="plain"><svg><use href="#i-guide"/></svg>遊び方</button>
+  </div>
+  <footer><span><svg><use href="#i-headphones"/></svg>ヘッドホン推奨</span><span>突然の音と驚かせる演出があります</span></footer>
+</main>
+<div id="tools">
+  <button id="sound" class="round" aria-label="音を消す"><svg><use href="#i-volume"/></svg></button>
+  <button id="screen" class="round" aria-label="全画面"><svg><use href="#i-expand"/></svg></button>
+  <button id="pause" class="round" aria-label="一時停止" hidden><svg><use href="#i-pause"/></svg></button>
+</div>
+<section id="hud" hidden>
+  <div class="goal"><svg><use href="#i-lamp"/></svg><span id="quest">灯りをたどる</span><b id="count">0 / 3</b></div>
+  <div id="dot"></div>
+  <div id="bearing"></div>
+  <div id="pad"><i></i></div>
+  <button id="torch" class="round" aria-label="懐中電灯" aria-pressed="true"><svg><use href="#i-light"/></svg><kbd>F</kbd></button>
+</section>
+<div id="words" role="status"></div>
+<div id="end" hidden>
+  <div class="latin">GAME OVER</div>
+  <h2>砂葬</h2>
+  <p>ラクダは、ひとりで帰っていった。</p>
+  <button id="retry" class="brush"><span>もう一度歩く</span></button>
+  <button id="home" class="plain">タイトルへ</button>
+</div>
+<dialog id="sheet">
+  <button id="close" class="round" aria-label="閉じる"><svg><use href="#i-close"/></svg></button>
+  <h2 id="sheetTitle">遊び方</h2>
+  <p>足跡をたどり、砂丘に灯る三つのランタンに近づいてください。方角は画面端の赤い印が示します。</p>
+  <dl class="touch"><dt>移動</dt><dd>左側をスライド</dd><dt>視点</dt><dd>右側をスワイプ</dd><dt>懐中電灯</dt><dd>右下のボタン</dd></dl>
+  <dl class="desktop"><dt>移動</dt><dd>W A S D ／ 方向キー</dd><dt>視点</dt><dd>マウス ／ ドラッグ</dd><dt>走る</dt><dd>Shift</dd><dt>懐中電灯</dt><dd>F ／ 右下のボタン</dd><dt>一時停止</dt><dd>Esc</dd></dl>
+  <label>音量<input type="range" id="level" value="55" min="0" max="100"></label>
+  <label>視点感度<input type="range" id="speed" value="100" min="30" max="200"></label>
+  <label>画面の揺れを抑える<input id="steady" type="checkbox"></label>
+  <button id="resume" class="brush" hidden><span>再開する</span></button>
+  <button id="quit" class="plain" hidden>タイトルへ戻る</button>
+</dialog>
+<noscript>プレイにはJavaScriptとWebGL 2を有効にしてください。</noscript>
+<script type="module" src="/src/main.js"></script>
+</body></html>
