@@ -1,4 +1,5 @@
 import {game} from './game.js'
+import {rooms,tape} from './story.js'
 import {AudioScene} from './audio.js'
 
 const $=id=>document.getElementById(id)
@@ -25,7 +26,8 @@ const input={
   }
 }
 $('steady').checked=matchMedia('(prefers-reduced-motion: reduce)').matches
-const active=()=>playing&&!paused
+const notebook=$('notebook')
+const active=()=>playing&&!paused&&!notebook.open
 function sound(on){
   audio.muted=!on
   audio.volume()
@@ -64,7 +66,7 @@ document.addEventListener('pointerlockchange',()=>{
   if(!document.pointerLockElement&&active()&&!loading)settings()
 })
 function settings(){
-  if(modal.open||loading)return
+  if(modal.open||loading||notebook.open)return
   if(playing){
     paused=true
     input.clear()
@@ -106,10 +108,86 @@ function home(){
   title.querySelector('button').blur()
 }
 $('quit').onclick=$('home').onclick=home
-function finish(){
+function finish(escaped=false){
   stop()
+  end.classList.toggle('sunrise',escaped)
+  end.querySelector('.latin').textContent=escaped?'ENDING II':'ENDING I'
+  end.querySelector('h2').textContent=escaped?'夜明け':'砂葬'
+  $('epilogue').textContent=escaped?
+    '朝のバスで、窓を二度叩いた。\n空っぽの隣の席から、一度だけ返ってきた。':
+    'ラクダは、ひとりで帰っていった。\n翌朝、母の無線に僕の声が届いた。\n「迎えに来て」'
   end.hidden=false
 }
+let journal,opened,sideB
+const leaf=$('leaf')
+function checkOverflow(){
+  $('more').hidden=leaf.scrollHeight-leaf.scrollTop<=leaf.clientHeight+2
+}
+leaf.onscroll=checkOverflow
+new ResizeObserver(checkOverflow).observe(leaf)
+$('more').onclick=()=>leaf.scrollBy({top:Math.max(80,leaf.clientHeight-40),behavior:input.steady()?'instant':'smooth'})
+function showPage(page,b=false){
+  opened=page
+  sideB=b
+  const entry=b?tape:rooms[page]
+  $('entryTag').textContent=entry.name+'　／　'+entry.date
+  $('entryTitle').textContent=entry.title
+  $('entryTime').textContent=entry.time
+  const icons=['bunk','bell','cassette']
+  icons.forEach((id,i)=>$(id).style.display=i===page?'':'none')
+  $('entryBody').replaceChildren(...entry.entries.map(text=>{
+    const p=document.createElement('p')
+    p.textContent=text
+    return p
+  }))
+  $('signature').textContent=b?'録音終了　■':'澪'
+  $('flip').hidden=page!==2
+  $('flip').querySelector('span').textContent=b?'日記に戻る':'テープを裏返す'
+  const pages=[...journal.read].sort()
+  const position=pages.indexOf(page)
+  $('pageNo').textContent=(position+1)+' / '+pages.length
+  $('prev').disabled=position===0
+  $('next').disabled=position===pages.length-1
+  leaf.scrollTop=0
+  checkOverflow()
+  if(b){
+    journal.flipped=true
+    audio.tape()
+    audio.knock(1,.08,.38)
+  }else audio.paper()
+}
+function read(archive=false){
+  if(!active())return
+  const found=instance.inspect(archive)
+  if(!found)return
+  journal=found.story
+  input.clear()
+  notebook.showModal()
+  unlock()
+  showPage(found.index)
+  $('fold').focus({preventScroll:true})
+}
+function turnPage(offset){
+  const pages=[...journal.read].sort()
+  const dest=pages[pages.indexOf(opened)+offset]
+  if(dest!==undefined)showPage(dest)
+}
+function fold(){
+  if(!notebook.open)return
+  notebook.close()
+  audio.paper()
+  input.clear()
+  last=performance.now()
+  instance.putAway()
+  lock()
+}
+$('read').onclick=()=>read()
+$('journal').onclick=()=>read(true)
+$('prev').onclick=()=>turnPage(-1)
+$('next').onclick=()=>turnPage(1)
+$('flip').onclick=()=>showPage(2,!sideB)
+$('fold').onclick=fold
+notebook.oncancel=e=>{e.preventDefault();fold()}
 async function begin(){
   if(loading||playing)return
   loading=true
@@ -142,7 +220,15 @@ $('begin').onclick=$('retry').onclick=begin
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&active())settings()})
 window.addEventListener('blur',()=>{if(active())settings()})
 window.addEventListener('keydown',e=>{
+  if(notebook.open){
+    if(e.repeat)return
+    if(e.code==='KeyE'||e.code==='KeyJ')fold()
+    if(e.code==='ArrowLeft')turnPage(-1)
+    if(e.code==='ArrowRight')turnPage(1)
+    return
+  }
   if(!active())return
+  if(!e.repeat&&(e.code==='KeyE'||e.code==='KeyJ')){read(e.code==='KeyJ');return}
   if(e.code==='Escape'){settings();return}
   keys.add(e.code)
   if(!e.repeat&&e.code==='KeyF')instance.toggle()

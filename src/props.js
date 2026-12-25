@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {V,add,group,mesh,flat,material,oval,box,rod,line,halo,seed,canvasTexture,sat} from './geometry.js'
-import {markers,height,PIT} from './terrain.js'
+import {height,PIT} from './terrain.js'
+import {rooms,markers,onPlot,stone} from './story.js'
 
 const brass=material(0x8b5939,{roughness:.53,metalness:.44})
 const dark=material(0x1f1b1a,{roughness:.54,metalness:.31})
@@ -43,7 +44,7 @@ export function props(scene,assets) {
     if(i<1200){x=range(20);z=range(46)-29}
     const size=(Math.pow(random(),6)*.55+.045)*(Math.abs(x)>33?4:Math.abs(x)>17?1.9:.66)
     if(z<-58&&Math.abs(x)<8)x+=side*9
-    place(stones,i,x,height(x,z)-size*.2,z,size*1.45,size*(.5+random()),size,range(.3),range(3),range(.44))
+    place(stones,i,x,height(x,z)-(onPlot(x,z)?6:size*.2),z,size*1.45,size*(.5+random()),size,range(.3),range(3),range(.44))
   }
   const shadow=canvasTexture((c,n)=>{
     const g=c.createRadialGradient(64,64,0,64,64,63)
@@ -60,27 +61,30 @@ export function props(scene,assets) {
     c.globalCompositeOperation='destination-out'
     for(let i=0;i<10;i++)c.fillRect(0,12+i*11,128,2)
   })
-  const footprints=add(scene,new T.InstancedMesh(new T.PlaneGeometry(1,1).rotateX(-Math.PI/2),flat(0xffffff,{map:footprint,transparent:true,depthWrite:false,opacity:.68}),140))
+  const footprints=add(scene,new T.InstancedMesh(new T.PlaneGeometry(1,1).rotateX(-Math.PI/2),flat(0xffffff,{map:footprint,transparent:true,depthWrite:false,opacity:.76}),280))
   let start=V(0,0,4),index=0
   const flags=[],lamps=[],stations=[]
-  const route=[...markers]
-  route.forEach(([x,z],k)=>{
+  function trail(x,z,double=false){
     const end=V(x,0,z),d=end.clone().sub(start),l=d.length()
-    for(let i=0;i<l-.69;i+=.68){
+    for(let i=0;i<l-.25;i+=.66){
       const a=i/l,p=start.clone().lerp(end,a)
-      p.x+=Math.sin(a*6)*.32+(index%2?.115:-.115)
+      p.x+=Math.sin(a*6)*.23+(index%2?.108:-.108)
       const y=height(p.x,p.z)
-      place(footprints,index++,p.x,y+.066,p.z,.16,.316,1,(height(p.x,p.z+.1)-y)/-.1,Math.atan2(-d.x,-d.z)+range(.09),(height(p.x+.1,p.z)-y)/.1)
+      place(footprints,index++,p.x,y+.054,p.z,.161,.312,1,(height(p.x,p.z+.1)-y)/-.1,Math.atan2(-d.x,-d.z)+range(.09),(height(p.x+.1,p.z)-y)/.1)
     }
-    start=end
-    if(k===2){
-      // A second trail joins the player just after the second lantern.
-      for(let i=1;i<l-2;i+=.98){
-        const h=i/l,a=end.clone().lerp(V(markers[1][0],0,markers[1][1]),h)
+    if(double){
+      for(let i=2;i<l-2;i+=.98){
+        const a=start.clone().lerp(end,i/l)
         a.x+=1.42+(index%2?.2:-.2)
         place(footprints,index++,a.x,height(a.x,a.z)+.07,a.z,.235,.236,1,0,-.53,0)
       }
     }
+    start=end
+  }
+  markers.forEach(([x,z],k)=>{
+    const r=rooms[k]
+    trail(r.x,r.z+r.d+.33,k===2)
+    start=V(r.x,0,r.z-r.d-.4)
     const station=group(scene,x,height(x,z),z)
     stations.push(station)
     const lamp=group(station,0,1.32,0)
@@ -100,7 +104,7 @@ export function props(scene,assets) {
     const ash=mesh(station,new T.PlaneGeometry(1.38,1.15).rotateX(-Math.PI/2),flat(0xffffff,{map:shadow,transparent:true}),-.42,.065,0)
     ash.rotation.z=(height(x+.1,z)-height(x,z))*10
     lamps.push({light,fire,bulb,lamp})
-    const ribs=group(station,1.5,.1,-.7)
+    const ribs=group(station,-1.59,.12,-.05)
     ribs.rotation.y=k
     for(let j=0;j<8;j++){
       const b=.31-.004*j*j
@@ -108,10 +112,11 @@ export function props(scene,assets) {
     }
     rod(ribs,bones,V(-.3,.34,-.1),V(1,.1,-.1),.046)
   })
+  trail(stone.x,stone.z+1)
   footprints.count=index
   const twigs=add(scene,new T.InstancedMesh(new T.CylinderGeometry(.002,.023,1,5),leather,1440))
   for(let i=0;i<120;i++){
-    const x=range(29),z=range(130)-109,y=height(x,z)
+    const x=range(29),z=range(130)-109,y=height(x,z)-(onPlot(x,z)?4:0)
     for(let j=0;j<12;j++){
       const a=range(Math.PI),b=.42+random()*.8,l=.24+random()*.76
       place(twigs,i*12+j,x+Math.sin(a)*l*.32,y+l*.28,z+Math.cos(a)*l*.32,1,l,1,b,a,0)
@@ -161,7 +166,7 @@ export function flashlight(camera){
   const spot=add(camera,new T.SpotLight(0xffe4b0,37,27,.415,.7,1.75),.18,-.14,-.18)
   spot.target=add(camera,new T.Object3D(),0,-.59,-5)
   const bounce=add(camera,new T.PointLight(0xffd5a0,.044,.63))
-  return (on,sway,bob,roll,visible,mounted=false)=>{
+  return (on,sway,bob,roll,visible,mounted=false,inside=false)=>{
     const aspect=Math.min(1,camera.aspect*.88)
     root.visible=visible
     root.scale.setScalar(Math.max(.58,aspect))
@@ -172,7 +177,7 @@ export function flashlight(camera){
     root.updateMatrix()
     bounce.position.set(-.14,.15,-.15).applyMatrix4(root.matrix)
     bounce.intensity=visible?(on?.044:.015):0
-    spot.intensity=on&&visible&&!mounted?30:0
+    spot.intensity=on&&visible&&!mounted?(inside?6.5:30):0
   }
 }
 

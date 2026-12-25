@@ -1,6 +1,8 @@
 import * as T from 'three'
 import {V,add,loadAssets,ease,sat,mix} from './geometry.js'
-import {height,environment,moonDir,markers,PIT} from './terrain.js'
+import {height,environment,moonDir,PIT} from './terrain.js'
+import {outpost} from './outpost.js'
+import {Story,walk as move,rooms,stone,shelter,waypoint,distance} from './story.js'
 import {flashlight,props,antlion} from './props.js'
 import {camel} from './camel.js'
 
@@ -18,8 +20,9 @@ export async function game(canvas,audio,input,finish){
   const assets=await loadAssets()
   const {uniforms:u,sky}=environment(scene,camera,assets)
   const updateProps=props(scene,assets),light=flashlight(camera),monster=antlion(scene),beast=camel(scene,assets)
+  const updateOutpost=outpost(scene,assets)
   const {root,head,jaw,animate,collar,pose}=beast
-  add(scene,new T.HemisphereLight(0xaccff2,0x695e61,1.03))
+  const skyLight=add(scene,new T.HemisphereLight(0xaccff2,0x695e61,1.03))
   const moon=add(scene,new T.DirectionalLight(0xb6deff,1.84),...moonDir.toArray())
   const key=add(scene,new T.PointLight(0xffa55c,0,10))
   const rim=add(scene,new T.PointLight(0xa3dafd,0,10))
@@ -28,7 +31,9 @@ export async function game(canvas,audio,input,finish){
   // only change intensities so the shader variants can be reused.
   if(renderer.extensions.has('KHR_parallel_shader_compile'))await renderer.compileAsync(scene,camera)
   else renderer.compile(scene,camera)
-  let t,mode,progress,foot,side,extra,alarm,wait,signal,sayUntil,flash,shiver,moved,capture,origin,turn,runDist,rideYaw
+  let t,mode,foot,side,extra,signal,sayUntil,flash,shiver,moved,capture,origin,turn,runDist,rideYaw
+  let story,room,readable,warning,pending,trailTime,sighting,newNote,hoofYaw,nextHoof
+  const readButton=$('read'),location=$('location')
   let player=V(),yaw,pitch,sway,walk,beam,fade
   let width,heightPx,quality=1,frames=0,cost=0
   function resize(){
@@ -46,8 +51,13 @@ export async function game(canvas,audio,input,finish){
     sayUntil=t+seconds
   }
   function start(){
-    mode='walk';t=progress=foot=extra=alarm=signal=shiver=moved=walk=sway=0
-    side=1;wait=3.4+Math.random()*2;fade=1
+    mode='walk';t=foot=extra=signal=shiver=moved=walk=sway=0
+    room=readable=-1;story=new Story()
+    warning=pending=newNote=false;trailTime=sighting=nextHoof=0
+    side=1;fade=1
+    u.dawn.value=0;skyLight.intensity=1.03
+    scene.fog.color.setHex(0x223243)
+    readButton.hidden=location.hidden=$('journal').hidden=true
     player=point(0,3)
     yaw=0;pitch=-.165;capture=undefined
     input.clear()
@@ -57,14 +67,53 @@ export async function game(canvas,audio,input,finish){
     root.visible=false
     monster(0,0)
     hud.hidden=false
-    quest.textContent='灯りをたどる'
-    count.hidden=false
-    count.textContent='0 / 3'
-    u.lit.value.set(1,.12,.12)
+    objective()
     key.intensity=rim.intensity=0
     u.shadow.value.y=u.rider.value.y=-100
-    say(input.mobile?'左で移動　右で見回す':'W A S D で移動　マウスで見回す',4)
+    say('七年前、姉の澪はここで消えた。\n昨夜、無線から姉の声がした。\n「律、迎えに来て」',6.45)
+    audio.tape()
     audio.bell()
+  }
+  function objective(){
+    const n=story.next
+    quest.textContent=room>=0&&!story.read.has(room)?'机の日記を探す':n<0?'白い標石へ':rooms[n].name+'へ'
+    count.hidden=story.complete
+    count.textContent=story.read.size+' / 3'
+    $('journal').hidden=!story.read.size
+    rooms.forEach((_,i)=>u.lit.value.setComponent(i,i===n?1:story.read.has(i)?.17:.055))
+  }
+  function inspect(archive){
+    if(mode!=='walk')return
+    const index=archive?[...story.read].at(-1):readable
+    if(index===undefined||index<0)return
+    const fresh=!story.read.has(index)
+    story.read.add(index)
+    if(fresh){
+      pending=newNote=true
+      objective()
+      sayUntil=0
+      words.style.opacity='0'
+    }
+    audio.bed(t,.09,.24)
+    return {index,story}
+  }
+  function putAway(){
+    if(room<0)return
+    if(newNote){
+      newNote=false
+      audio.knock(room===0?2:1,room===0?-.64:.4,.28)
+      say(room===0?'トン、トン。……隣の寝台だ。':room===1?'……鈴の音が、外へ遠ざかっていく。':
+        story.flipped?'一度だけ。……姉さんだ。':'無線が僕の名前を呼んでいる。',2.75)
+      if(room===1){audio.bell();hoofYaw=yaw;nextHoof=t+.74}
+    }
+    updatePrompt()
+  }
+  function updatePrompt(){
+    const r=rooms[room]
+    readable=r&&Math.abs(player.z-r.z)<2.72&&player.x>r.x-1.38?room:-1
+    readButton.hidden=readable<0||story.read.has(room)
+    location.hidden=!r
+    if(r)location.querySelector('span').textContent=r.name+'　·　安全'
   }
   function toggle(){
     if(mode!=='walk')return
@@ -74,8 +123,16 @@ export async function game(canvas,audio,input,finish){
     audio.burst(.19,630,.1,.28,.04)
   }
   function hint(){
-    if(progress>=3){bearing.hidden=true;return}
-    const [x,z]=markers[progress]
+    if(room>=0&&!story.read.has(room)){
+      bearing.hidden=true
+      return
+    }
+    let {x,z}=waypoint(player,story.next)
+    if(room>=0){
+      const r=rooms[room]
+      x=r.x
+      z=r.z+Math.sign(z-r.z)*(r.d+1.5)
+    }
     const delta=wrap(Math.atan2(player.x-x,player.z-z)-yaw)
     const half=Math.atan(Math.tan(camera.fov*Math.PI/360)*camera.aspect)
     bearing.hidden=Math.abs(delta)<half*.79&&Math.abs(pitch)<.6
@@ -87,27 +144,42 @@ export async function game(canvas,audio,input,finish){
   }
   function explore(dt,s){
     const [right,front]=input.move()
-    const speed=(input.sprint()?4.15:2.63)*Math.min(1,Math.hypot(right,front))
+    const speed=(room>=0?1.95:input.sprint()?4.15:2.63)*Math.min(1,Math.hypot(right,front))
     const a=Math.atan2(right,front)
     yaw=wrap(yaw-input.dx)
     pitch=T.MathUtils.clamp(pitch-input.dy,-1.32,1.39)
-    const stride=speed*dt
-    player.addScaledVector(forward(yaw-a),stride)
-    // Keep a reachable path around each pole, even if the player walks into it.
-    for(const [x,z] of markers){
-      const off=V(player.x-x+.56,0,player.z-z)
-      if(off.length()<.48)player.addScaledVector(off.normalize(),.48-off.length())
+    const diff=forward(yaw-a).multiplyScalar(speed*dt)
+    const stride=move(player,diff.x,diff.z)
+    const previous=room
+    room=shelter(player)
+    if(room!==previous){
+      objective()
+      extra=signal=shiver=0
+      root.visible=false
+      sighting=0
+      if(room>=0){
+        hoofYaw=yaw
+        audio.burst(.042,197,.6,-.48,0,false,true,138)
+        if(t>6.45)say(story.read.has(room)?'ここなら、あれは入ってこない。':'机に、姉の字がある。',2.25)
+      }else if(pending){
+        pending=false
+        if(!story.complete)signal=t+1.25+Math.random()*.9
+        else say('……風が止んだ。',2.2)
+      }
     }
-    player.x=T.MathUtils.clamp(player.x,-55,55)
-    player.z=T.MathUtils.clamp(player.z,-107,24)
+    updatePrompt()
     player.y=height(player.x,player.z)
     moved+=stride
     foot+=stride
-    walk=mix(walk,speed/3,1-Math.exp(-dt*9))
+    walk=mix(walk,stride?speed/3:0,1-Math.exp(-dt*9))
     if(foot>.99){
       foot-=.99
-      side*=-1;audio.step(side*.22)
-      if(extra===0&&moved>4)extra=.46
+      side*=-1
+      if(room>=0)audio.floor(side*.22)
+      else{
+        audio.step(side*.22)
+        if(extra===0&&moved>4)extra=.46
+      }
     }
     if(extra>0){
       extra-=dt
@@ -118,54 +190,79 @@ export async function game(canvas,audio,input,finish){
     }
     sway=Math.sin(moved*3.17)*walk*s
     const bob=.032*Math.cos(moved*6.34)*walk*s+.008*Math.sin(t*1.97)
-    camera.position.copy(player).y+=1.63+bob
+    camera.position.copy(player).y+=1.63+bob+(room>=0?.108:0)
     camera.rotation.set(pitch,yaw,sway*.013)
     beam=flash
-    if(progress<markers.length){
-      const [x,z]=markers[progress]
-      const dist=Math.hypot(player.x-x,player.z-z)
-      if(dist<2.32){
-        progress++
-        count.textContent=progress+' / 3'
-        audio.bell()
-        if(progress<3){
-          u.lit.value.setComponent(progress,1)
-          say(progress===1?'……今、誰か歩いた？':'足跡が、二人分ある。',2.4)
-          signal=t+1.7+Math.random()*.9
-          extra=0
-        }else{
-          quest.textContent='帰り道を探す'
-          count.hidden=true
-          say('……風が止んだ。',2.4)
-          wait+=Math.max(0,22-t)
-          signal=0
+    if(room>=0){
+      audio.bed(t,.12,.16)
+      // Re-enact the stable diary: something outside follows the beam.
+      // Listen for the direction of each sweep, even while standing still.
+      if(room===1&&story.read.has(1)){
+        if(!flash)hoofYaw=yaw
+        const sweep=wrap(hoofYaw-yaw)
+        if(Math.abs(sweep)>.49&&t>nextHoof){
+          hoofYaw=yaw
+          nextHoof=t+1.55
+          const pan=Math.sign(sweep)*.86
+          audio.step(pan,true,.68)
+          audio.knock(1,pan,.31)
+          say(pan>0?'右の壁の向こうで、蹄が鳴った。':'左の壁の向こうで、蹄が鳴った。',1.52)
         }
       }
-      if(signal>0&&t>signal){
+    }else if(!story.complete){
+      if(signal&&t>signal){
         signal=0
-        audio.sample('camel',.55,progress===1?-.83:.7,.76)
+        audio.sample('camel',.55,story.read.size===1?-.83:.7,.76)
         audio.step(.65,true,.79)
         shiver=.37
+        if(story.read.size===2&&distance(player,rooms[1])<16)sighting=t
       }
       if(shiver>0){shiver-=dt;beam=flash&&shiver<.21}
-      audio.bed(t,.91,.19+progress*.32)
+      // A short silhouette crosses the ridge. It never approaches a shelter.
+      if(sighting){
+        const f=t-sighting
+        const x=.28-f*3.52,z=-62
+        root.position.copy(point(x,z))
+        root.rotation.y=Math.PI/2
+        root.visible=f<2.7
+        collar.visible=false
+        head.position.set(0,2.68,-1.6)
+        head.rotation.set(-.1,-.27,0)
+        jaw.rotation.x=0
+        animate(f*.38,.26)
+        if(f>=2.7){sighting=0;shiver=.33}
+      }
+      audio.bed(t,.91,.19+story.read.size*.32)
     }else{
-      alarm+=dt
-      audio.bed(t,Math.max(0,1-alarm),Math.max(0,1-alarm*.53))
-      if(alarm>wait){
-        mode='grab';capture=t;turn=yaw
+      trailTime+=dt
+      audio.bed(t,Math.max(.035,1-trailTime),.37)
+      if(!warning&&distance(player,stone)<16){
+        warning=true
+        audio.knock(2,.64)
+        say('トン、トン。　「律、こっちだよ」',2.8)
+      }
+    }
+    const result=story.finishAt(player,flash,dt)
+    if(result){
+      mode=result;capture=t;turn=yaw
+      hud.hidden=true;sayUntil=0
+      if(result==='grab'){
         origin=player.clone().addScaledVector(forward(yaw),-2.39)
         origin.y=height(origin.x,origin.z)
-        root.visible=true;hud.hidden=true
+        root.visible=true
         rideYaw=Math.atan2(origin.x,origin.z-PIT)
         runDist=Math.hypot(origin.x,origin.z-PIT)-22.5
         audio.step(.68,true,1.52)
         audio.sample('camel',1,.72,1.23)
         foot=0
+      }else{
+        root.visible=false
+        audio.knock(1,0,.41)
+        say('……一度だけ、返事があった。',3.9)
       }
     }
     hint()
-    light(beam,sway*.013,bob*.75,sway*.035,true)
+    light(beam,sway*.013,bob*.75,sway*.035,true,false,room>=0)
     fade=1-ease(t/.72)
   }
   // Stage the camera in the same local space as the performer to allow a
@@ -289,6 +386,18 @@ export async function game(canvas,audio,input,finish){
     animate(f,run)
     return run
   }
+  function dawn(){
+    const f=t-capture,v=ease(f/4.7)
+    u.dawn.value=v
+    skyLight.intensity=1.03+v*1.6
+    scene.fog.color.setHex(0x223243).lerp(new T.Color(0xf4a467),v)
+    camera.rotation.set(mix(pitch,.035,v),wrap(turn)*(1-v),0)
+    camera.position.copy(player).y+=1.63
+    light(false,0,0,0,false)
+    beam=false
+    audio.bed(t,.2+v*.6,.3*(1-v))
+    if(f>=5.7){mode='end';finish(true)}
+  }
   function frame(dt){
     if(!mode||mode==='end')return
     if(innerWidth!==width||innerHeight!==heightPx)resize()
@@ -301,6 +410,7 @@ export async function game(canvas,audio,input,finish){
     const s=input.steady()?.14:1
     camera.fov=camera.aspect<.85?78:65
     if(mode==='walk')explore(dt,s)
+    else if(mode==='dawn')dawn()
     else camera.fov+=movie(dt,s)*11
     input.dx=input.dy=0
     camera.updateProjectionMatrix()
@@ -312,10 +422,12 @@ export async function game(canvas,audio,input,finish){
     u.beam.value.normalize()
     u.torch.value=beam?1:0
     u.time.value=t
-    updateProps(t,camera,u.lit.value,mode!=='walk'&&t-capture>=1.19)
+    const depart=mode==='grab'&&t-capture>=1.19
+    updateProps(t,camera,u.lit.value,depart)
+    updateOutpost(t,player,story,depart)
     words.style.opacity=t<sayUntil?'1':'0'
     blink.style.opacity=String(sat(fade))
     renderer.render(scene,camera)
   }
-  return {start,frame,toggle}
+  return {start,frame,toggle,inspect,putAway}
 }

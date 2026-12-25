@@ -1,10 +1,10 @@
 import * as T from 'three'
 import {V,mesh,seed,ease,mix} from './geometry.js'
 export const PIT=-236
-export const markers=[[1,-14],[-11,-35],[3,-58]]
+import {markers,rooms} from './story.js'
 export const moonDir=V(.338,.265,-1).normalize()
 // Shape the ridges asymmetrically, with a smoother corridor between the lamps.
-export function height(x,z){
+function dunes(x,z){
   const r=Math.hypot(x,z-PIT)
   const u=x+.18*z+3*Math.sin(.19*z),w=z-.38*x+4*Math.sin(.093*x)
   const dune= 4.8*Math.sin(.077*u+.064*w)+1.6*Math.sin(.21*u-.035*w)+1.9*Math.sin(.093*w-.068*x)
@@ -12,6 +12,16 @@ export function height(x,z){
     +(.15+.85*ease((Math.abs(x)-16)/23))*dune
   if(r>29)return land
   return mix(-12.6+.68*Math.min(21,r)+.14*Math.sin(5*r),land,ease((r-19)/10))
+}
+
+const plots=rooms.map(r=>({...r,y:dunes(r.x,r.z)}))
+export function height(x,z){
+  for(const r of plots){
+    const d=Math.max(Math.abs(x-r.x)-r.w,Math.abs(z-r.z)-r.d)
+    if(d<=1.8)return r.y
+    if(d<6)return mix(r.y,dunes(x,z),ease((d-1.8)/4.2))
+  }
+  return dunes(x,z)
 }
 
 const vertexShader=`
@@ -25,7 +35,7 @@ void main(){
 export function environment(scene,camera,assets){
   const random=seed(42)
   const uniforms={
-    sun:{value:moonDir},skyMap:{value:assets.sky},luna:{value:assets.luna},sand:{value:assets.sand},
+    dawn:{value:0},sun:{value:moonDir},skyMap:{value:assets.sky},luna:{value:assets.luna},sand:{value:assets.sand},
     torch:{value:1},eye:{value:V()},beam:{value:V()},pit:{value:PIT},time:{value:0},
     lamps:{value:markers.map(([x,z])=>V(x,height(x,z)+1.25,z))},lit:{value:V(1,.12,.12)},
     shadow:{value:V(0,-100,0)},rider:{value:V(0,-100,0)}
@@ -35,6 +45,7 @@ export function environment(scene,camera,assets){
     fragmentShader:`
     varying vec3 pos;
     uniform vec3 sun;
+    uniform float dawn;
     uniform sampler2D skyMap,luna;
     float hash(vec2 v){return fract(sin(dot(v,vec2(127.1,311.7)))*43758.5453);}
     float noise(vec2 p){
@@ -64,7 +75,9 @@ export function environment(scene,camera,assets){
       col=mix(col,vec3(.41+rock*.88)*vec3(1.,.977,.91),1.-smoothstep(.084,.086,r));
       col=mix(col,vec3(.3,.42,.56)*(.24+exp(-2.4*r)),smoothstep(.46,.84,cloud)*.49);
       col=mix(vec3(.115,.171,.226),col,smoothstep(-.06,.062,h));
-      gl_FragColor=vec4(col,1.);
+      vec3 day=mix(vec3(.97,.53,.31),vec3(.24,.49,.64),smoothstep(.0,.58,h));
+      day+=vec3(.5,.39,.15)*exp(-5.*length(d-vec3(.0,.03,-1.)));
+      gl_FragColor=vec4(mix(col,day,dawn),1.);
     }`
   }))
   sky.renderOrder=-2
@@ -72,7 +85,7 @@ export function environment(scene,camera,assets){
     varying vec3 pos,norm;
     uniform sampler2D sand;
     uniform vec3 sun,eye,beam,lamps[3],lit,shadow,rider;
-    uniform float torch,pit,time;
+    uniform float torch,pit,time,dawn;
     float spot(vec3 p, vec2 scale){
       vec2 s=(pos.xz-p.xz)*scale;
       return 1.-.82*exp(-dot(s,s))*exp(-abs(pos.y-p.y)*.32);
@@ -110,6 +123,7 @@ export function environment(scene,camera,assets){
       }
       c*=clamp(.98+grain+(broad.r-.36)*1.55,.58,1.32);
       c=mix(c,vec3(.12,.178,.233),1.-exp(-d*d*.000086));
+      c=mix(c,c*vec3(1.65,1.,.63)+vec3(.42,.21,.095),dawn);
       gl_FragColor=vec4(c,1.);
     }`})
   // Tile the terrain for frustum culling. Match border normals across LODs.

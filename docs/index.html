@@ -5,11 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover, user-scalable=no">
 <title>砂葬 — SAND BURIAL</title>
 <meta name="theme-color" content="#04090f">
-<meta name="description" content="砂の上に、足音がひとつ多い。月夜の砂漠を懐中電灯で歩く、短編一人称ホラーゲーム。スマホ・PC対応。">
+<meta name="description" content="砂の上に、足音がひとつ多い。月夜の砂漠に消えた姉の足跡をたどる、短編一人称ホラーゲーム。スマホ・PC対応。">
 <link rel="icon" href="./emblem.svg">
 <link rel="preload" as="image" href="./night.webp">
-  <script type="module" crossorigin src="./assets/index-CGQZIbqA.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-B119yO2Y.css">
+  <script type="module" crossorigin src="./assets/index-BLqx9YVa.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-BNznpqSG.css">
 </head>
 <body>
 <svg aria-hidden="true" class="symbols" xmlns="http://www.w3.org/2000/svg">
@@ -48,25 +48,51 @@
 </div>
 <section id="hud" hidden>
   <div class="goal"><svg><use href="#i-lamp"/></svg><span id="quest">灯りをたどる</span><b id="count">0 / 3</b></div>
+  <div id="location" hidden><i></i><span></span></div>
   <div id="dot"></div>
+  <button id="read" hidden><svg><use href="#i-guide"/></svg><span>日記を読む</span><kbd>E</kbd></button>
+  <button id="journal" class="round" aria-label="集めた日記を読み返す" hidden><svg><use href="#i-guide"/></svg><kbd>J</kbd></button>
   <div id="bearing"></div>
   <div id="pad"><i></i></div>
   <button id="torch" class="round" aria-label="懐中電灯" aria-pressed="true"><svg><use href="#i-light"/></svg><kbd>F</kbd></button>
 </section>
+<dialog id="notebook" aria-labelledby="entryTitle">
+  <article id="leaf">
+    <div class="paperHeader"><span id="entryTag"></span><span id="entryTime"></span></div>
+    <div class="paperTitle">
+      <h2 id="entryTitle"></h2>
+      <svg id="sketch" viewBox="0 0 128 90" aria-hidden="true">
+        <g id="bunk"><path d="M9 69V42l62-25v28m-28 39V55l72-27v32M9 42l34 13m28-38 44 11M9 54l34 15 72-30M9 62l34 15 72-29M14 46v9m7-6v10m8-8v11m8-7v11m43-44v12m10-11v8m12-5v4M25 46l44-18 18 6-46 17zm49 27 4 4 11-14"/></g>
+        <g id="bell"><path d="M54 23C33 5 71-3 66 19L70 24C89 23 89 49 106 56 112 62 94 76 73 79 54 82 31 79 31 73 48 57 33 35 54 23ZM32 73C31 65 94 51 106 57M54 23L66 19M49 61Q59 57 91 50M49 37L49 49M60 69q9 21 17-4zM61 13Q26 20 13 51L8 43M67 13Q90 12 106 22l6-3M63 9Q29 12 8 43"/></g>
+        <g id="cassette"><path d="M7 18h114v65H7zM16 25h96v36H16zM22 83l7-16h69l8 16M52 36h23v13H52zM59 37v8m5-8v4m6-4v8"/><circle cx="35" cy="43" r="11"/><circle cx="92" cy="43" r="11"/><circle cx="35" cy="43" r="6"/><circle cx="92" cy="43" r="6"/></g>
+      </svg>
+    </div>
+    <div id="entryBody"></div>
+    <div id="signature"></div>
+    <button id="flip" hidden><svg viewBox="0 0 24 24"><path d="M19 9a8 8 0 1 0 0 7m0-12v5h-5M10 9v6l5-3z"/></svg><span></span></button>
+  </article>
+  <nav aria-label="日記のページ">
+    <button id="prev" aria-label="前のページ">‹</button>
+    <span id="pageNo"></span>
+    <button id="next" aria-label="次のページ">›</button>
+    <button id="more" aria-label="続きを表示" hidden><span>続きを読む</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 8 7 7 7-7"/></svg></button>
+    <button id="fold">閉じる <kbd>E</kbd></button>
+  </nav>
+</dialog>
 <div id="words" role="status"></div>
 <div id="end" hidden>
   <div class="latin">GAME OVER</div>
   <h2>砂葬</h2>
-  <p>ラクダは、ひとりで帰っていった。</p>
+  <p id="epilogue"></p>
   <button id="retry" class="brush"><span>もう一度歩く</span></button>
   <button id="home" class="plain">タイトルへ</button>
 </div>
 <dialog id="sheet">
   <button id="close" class="round" aria-label="閉じる"><svg><use href="#i-close"/></svg></button>
   <h2 id="sheetTitle">遊び方</h2>
-  <p>足跡をたどり、砂丘に灯る三つのランタンに近づいてください。方角は画面端の赤い印が示します。</p>
-  <dl class="touch"><dt>移動</dt><dd>左側をスライド</dd><dt>視点</dt><dd>右側をスワイプ</dd><dt>懐中電灯</dt><dd>右下のボタン</dd></dl>
-  <dl class="desktop"><dt>移動</dt><dd>W A S D ／ 方向キー</dd><dt>視点</dt><dd>マウス ／ ドラッグ</dd><dt>走る</dt><dd>Shift</dd><dt>懐中電灯</dt><dd>F ／ 右下のボタン</dd><dt>一時停止</dt><dd>Esc</dd></dl>
+  <p>七年前、姉の澪はこの観測所で消えた。三棟の小屋で、机に残された姉の日記を探そう。小屋の中は安全です。道に迷ったら赤い印をたどってください。</p>
+  <dl class="touch"><dt>移動</dt><dd>左側をスライド</dd><dt>視点</dt><dd>右側をスワイプ</dd><dt>日記</dt><dd>読むボタン ／ 本の印</dd><dt>懐中電灯</dt><dd>右下のボタン</dd></dl>
+  <dl class="desktop"><dt>移動</dt><dd>W A S D ／ 方向キー</dd><dt>視点</dt><dd>マウス ／ ドラッグ</dd><dt>日記</dt><dd>E で読む ／ J で再読</dd><dt>走る</dt><dd>Shift</dd><dt>懐中電灯</dt><dd>F ／ 右下のボタン</dd><dt>一時停止</dt><dd>Esc</dd></dl>
   <label>音量<input type="range" id="level" value="55" min="0" max="100"></label>
   <label>視点感度<input type="range" id="speed" value="100" min="30" max="200"></label>
   <label>画面の揺れを抑える<input id="steady" type="checkbox"></label>

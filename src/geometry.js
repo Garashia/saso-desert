@@ -56,7 +56,7 @@ export function seed(n) {
 }
 export async function loadAssets(){
   const loader=new T.TextureLoader(), assets={}
-  await Promise.all(['rock.webp','sand.webp','sky.jpg','luna.webp','head.bin','body.bin'].map(async name=>{
+  await Promise.all(['damaged_plaster.webp','weathered_brown_planks.webp','rusty_corrugated_iron.webp','rock.webp','sand.webp','sky.jpg','luna.webp','head.bin','body.bin'].map(async name=>{
     const key=name.split('.')[0]
     if(name.endsWith('.bin')){
       const data=await (await fetch('./'+name)).arrayBuffer()

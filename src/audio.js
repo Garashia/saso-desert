@@ -75,6 +75,29 @@ export class AudioScene {
     this.drone.gain.setTargetAtTime(tension*.066,at,.24)
     this.drone.freq.setTargetAtTime(48+tension*11+Math.sin(t*2),at,.19)
   }
+  knock(n,pan=0,delay=0){
+    for(let i=0;i<n;i++){
+      const start=delay+i*.325
+      this.burst(.18,330,.23,pan,start,false,true,204)
+      this.burst(.097,154,.31,pan,start,false,true,91)
+      this.burst(.103,1270,.09,pan,start)
+    }
+  }
+  floor(pan){
+    this.burst(.047,165,.24,pan,0,false,true,87)
+    this.burst(.09,342,.28,pan)
+    this.burst(.031,392,.39,pan,.08,false,true,524)
+  }
+  paper(){
+    this.burst(.096,3620,.23,.22)
+    this.burst(.119,1780,.33,-.25,.091)
+  }
+  tape(){
+    this.burst(.12,764,.14)
+    this.burst(.084,2670,3.67,-.18,.07)
+    this.burst(.026,780,.76,.17,.24,false,true,986)
+    this.burst(.09,1131,1.67,.32,1.84)
+  }
   bell(){
     for(const [j,f] of [622,918,1387,2402].entries())this.burst(.074/(1+j),f,2.7,.27,0,false,true,f*.99)
   }
