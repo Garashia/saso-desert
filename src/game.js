@@ -20,17 +20,23 @@ export async function game(canvas,audio,input,finish){
   const updateProps=props(scene,assets),light=flashlight(camera),monster=antlion(scene),beast=camel(scene,assets)
   const {root,head,jaw,animate,collar,pose}=beast
   add(scene,new T.HemisphereLight(0xaccff2,0x695e61,1.03))
-  add(scene,new T.DirectionalLight(0xb6deff,1.84),...moonDir.toArray())
+  const moon=add(scene,new T.DirectionalLight(0xb6deff,1.84),...moonDir.toArray())
   const key=add(scene,new T.PointLight(0xffa55c,0,10))
   const rim=add(scene,new T.PointLight(0xa3dafd,0,10))
   const quest=$('quest'),hud=$('hud'),count=$('count'),words=$('words'),blink=$('blink'),bearing=$('bearing')
+  // Compile with all lights present. Visibility changes during the attack
+  // only change intensities so the shader variants can be reused.
+  if(renderer.extensions.has('KHR_parallel_shader_compile'))await renderer.compileAsync(scene,camera)
+  else renderer.compile(scene,camera)
   let t,mode,progress,foot,side,extra,alarm,wait,signal,sayUntil,flash,shiver,moved,capture,origin,turn,runDist,rideYaw
   let player=V(),yaw,pitch,sway,walk,beam,fade
   let width,heightPx,quality=1,frames=0,cost=0
-  
   function resize(){
     width=innerWidth;heightPx=innerHeight
     camera.aspect=width/heightPx
+    const x=Math.min(.338,Math.max(.085,camera.aspect*.436))
+    moon.position.set(x,.265,-1).normalize()
+    u.sun.value.copy(moon.position)
     const ratio=Math.min(devicePixelRatio,input.mobile?1.65:1.5,Math.sqrt(1820000/(width*heightPx)))*quality
     renderer.setPixelRatio(ratio)
     renderer.setSize(width,heightPx,false)
@@ -43,12 +49,13 @@ export async function game(canvas,audio,input,finish){
     mode='walk';t=progress=foot=extra=alarm=signal=shiver=moved=walk=sway=0
     side=1;wait=3.4+Math.random()*2;fade=1
     player=point(0,3)
-    yaw=0;pitch=-.165
+    yaw=0;pitch=-.165;capture=undefined
     input.clear()
     resize()
     flash=true
     $('torch').setAttribute('aria-pressed','true')
     root.visible=false
+    monster(0,0)
     hud.hidden=false
     quest.textContent='灯りをたどる'
     count.hidden=false
@@ -191,11 +198,11 @@ export async function game(canvas,audio,input,finish){
     collar.position.set(0,2.79,-.43)
     collar.rotation.set(.23,0,0)
     pose(1,0,f)
-    monster(f,period(17.48,17.84))
+    monster(f,period(17.21,17.59))
     beam=false
     fade=0
     if(hit(.39))audio.shock()
-    if(hit(1.11)||hit(3.87)||hit(14.86)||hit(17.6))audio.crunch()
+    if(hit(1.11)||hit(3.87)||hit(14.86)||hit(17.53))audio.crunch()
     if(hit(4.18))audio.sample('camel',.78,-.42)
     if(hit(14.72))audio.sample('roar',.56,-.37,.64)
     if(hit(16.8))audio.burst(.49,195,1.28,0,0,false,true,41)
@@ -213,7 +220,7 @@ export async function game(canvas,audio,input,finish){
       camera.rotation.set(mix(pitch,.05,spin),turn-Math.PI*spin,.16*s*Math.sin(13*f))
       key.intensity=.8+1.26*rush
       key.position.copy(local(-.29,y-.21,-2.7))
-      light(f<.43,.02,-.04,-.32,f<.6)
+      light(flash&&f<.43,.02,-.04,-.32,f<.6)
       fade=period(.94,1.105)
     }else if(f<runStart){
       u.lit.value.set(0,0,0)
@@ -273,7 +280,6 @@ export async function game(canvas,audio,input,finish){
         camera.rotateZ(s*.35*Math.sin(f*4))
       }
       fade=Math.max(1-Math.abs(f-16.28)*7,period(17.58,17.78))
-      if(f<16.28)fade=Math.max(0,1-Math.abs(f-16.28)*7)
       key.position.copy(camera.position)
       key.intensity=f>16.28?17:11
       if(f>18.52){mode='end';finish()}
@@ -288,7 +294,7 @@ export async function game(canvas,audio,input,finish){
     if(innerWidth!==width||innerHeight!==heightPx)resize()
     t+=dt
     if(++frames>=60){
-      if(cost>1.65&&quality>.62){quality-=.14;resize()}
+      if(cost>1.65&&quality>.64){quality=Math.max(.64,quality-.12);resize()}
       cost=frames=0
     }
     cost+=dt
@@ -301,6 +307,9 @@ export async function game(canvas,audio,input,finish){
     sky.position.copy(camera.position)
     u.eye.value.copy(camera.position)
     camera.getWorldDirection(u.beam.value)
+    // The hand rests below the sight line so the pool catches nearby tracks.
+    u.beam.value.y-=.119
+    u.beam.value.normalize()
     u.torch.value=beam?1:0
     u.time.value=t
     updateProps(t,camera,u.lit.value,mode!=='walk'&&t-capture>=1.19)

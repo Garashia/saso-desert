@@ -96,7 +96,7 @@ export function props(scene,assets) {
     }
     const bulb=oval(lamp,flat(0xffc87a),0,0,0,.102,.16,.102)
     const fire=halo(lamp,0,0,.12,2.9,0xff5317,.93)
-    const light=add(lamp,new T.PointLight(0xff6127,4,7),0,0,.24)
+    const light=add(scene,new T.PointLight(0xff6127,4,7),x,height(x,z)+1.32,z+.24)
     const ash=mesh(station,new T.PlaneGeometry(1.38,1.15).rotateX(-Math.PI/2),flat(0xffffff,{map:shadow,transparent:true}),-.42,.065,0)
     ash.rotation.z=(height(x+.1,z)-height(x,z))*10
     lamps.push({light,fire,bulb,lamp})
@@ -126,7 +126,7 @@ export function props(scene,assets) {
     for(const station of stations)station.visible=!hideLamps
     lamps.forEach(({light,fire,bulb,lamp},i)=>{
       const f=lit.getComponent(i),intensity=.92+.05*Math.sin(t*12)+.03*Math.sin(17*t+5*i)
-      light.intensity=f*intensity*6
+      light.intensity=hideLamps?0:f*intensity*6
       bulb.material.color.setHex(f<.5?0x732010:0xffda8a)
       fire.material.opacity=f*intensity
       fire.scale.setScalar(2.5+camera.position.distanceTo(lamp.parent.position)*.107)
@@ -159,17 +159,19 @@ export function flashlight(camera){
   oval(grip,leather,.042,.028,.004,.026,.032,.072).rotation.x=.26
   rod(grip,dark,V(.09,-.14,.28),V(.04,-.04,.06),.084,.058,18)
   const spot=add(camera,new T.SpotLight(0xffe4b0,37,27,.415,.7,1.75),.18,-.14,-.18)
-  spot.target=add(camera,new T.Object3D(),0,0,-5)
-  const bounce=add(grip,new T.PointLight(0xffd5a0,.13,.63),-.14,.15,-.15)
+  spot.target=add(camera,new T.Object3D(),0,-.59,-5)
+  const bounce=add(camera,new T.PointLight(0xffd5a0,.044,.63))
   return (on,sway,bob,roll,visible,mounted=false)=>{
     const aspect=Math.min(1,camera.aspect*.88)
     root.visible=visible
     root.scale.setScalar(Math.max(.58,aspect))
-    root.position.set(.284*aspect+sway,-.275+bob,-.35)
+    root.position.set(.284*aspect+sway,(camera.aspect<.76?-.249:-.275)+bob,-.35)
     root.rotation.set(.065+bob*2,.31+sway,roll)
     power.color.setHex(on?0xffe79c:0x21252b)
     glow.visible=!!on
-    bounce.intensity=on?.044:.015
+    root.updateMatrix()
+    bounce.position.set(-.14,.15,-.15).applyMatrix4(root.matrix)
+    bounce.intensity=visible?(on?.044:.015):0
     spot.intensity=on&&visible&&!mounted?30:0
   }
 }
@@ -214,9 +216,11 @@ export function antlion(scene){
     const a=j/24*Math.PI*2
     rod(face,tip,V(2.1*Math.sin(a),.7,1.78*Math.cos(a)),V(1.42*Math.sin(a),1.66+random()*.55,1.24*Math.cos(a)),.22,.013)
   }
-  const lamp=add(root,new T.PointLight(0xff4a12,180,20),0,5,2)
+  const lamp=add(scene,new T.PointLight(0xff4a12,180,20),0,-6.4,PIT+2)
   halo(root,0,4,0,14,0xe53f0a,.24)
+  root.visible=false
   return (t,close)=>{
+    root.visible=t>12
     face.position.y=1+Math.sin(t*4)*.28+close*1.3
     lamp.intensity=88+Math.sin(t*15)*14
     jaws.forEach((jaw,i)=>jaw.rotation.z=(i===0?-1:1)*(.1*Math.sin(t*6)+sat(close)*.64))

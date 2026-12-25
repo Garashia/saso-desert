@@ -33,3 +33,7 @@ GitHub Pages は main ブランチの `/docs` を配信。ソースを変更し�
 
 - [恐怖が強まる条件と薄れる条件、ゲーム内での使い分け（結末のネタバレあり）](RESEARCH.md)
 - [素材とライセンス](CREDITS.md)
+
+### モデルの再生成（任意）
+
+通常のビルドでは `public/` の完成済みメッシュを読み込みます。造形を変える場合は Python 環境に NumPy、scikit-image、trimesh、fast-simplification を導入し、リポジトリ直下で `python tools/sculpt.py` を実行してから再ビルドしてください。
